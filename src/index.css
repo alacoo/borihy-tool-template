@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@layer base {
+  :root,
+  .borihy-storefront {
+    --brh-primary: #00687a;
+    --brh-teal: #00687a;
+    --brh-teal-dark: #004d5a;
+    --brh-on-primary: #ffffff;
+    --brh-primary-container: #a7f3ec;
+    --brh-on-primary-container: #00201d;
+    --brh-primary-deep: #00201d;
+    --brh-dark: #092c2b;
+    --brh-deep: #0d4645;
+    --brh-primary-surface: #eef7f8;
+    --brh-accent: #e8913a;
+    --brh-orange-deep: #f06a24;
+    --brh-on-accent: #161d1d;
+    --brh-surface: #f5fafb;
+    --brh-white: #ffffff;
+    --brh-ink: #161d1d;
+    --brh-muted: #3f4948;
+    --brh-outline: #6f7978;
+    --brh-line: #bec9c7;
+    --brh-radius: 12px;
+    --brh-button-radius: 28px;
+    --font-display: 'Cairo', 'Rubik', sans-serif;
+    --font-body: 'Cairo', 'Rubik', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  body {
+    background-color: var(--brh-surface);
+    color: var(--brh-ink);
+    font-family: var(--font-body);
+    line-height: 1.7;
+    accent-color: var(--brh-primary);
+    caret-color: var(--brh-primary);
+  }
+
+  ::selection {
+    background: var(--brh-primary-container);
+    color: var(--brh-on-primary-container);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type='number'],
+  input[type='text'],
+  select,
+  textarea {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  input[type='number']:focus-visible,
+  input[type='text']:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--brh-primary);
+    outline-offset: 1px;
+    border-color: var(--brh-primary);
+    box-shadow: 0 0 0 3px rgba(0, 104, 122, 0.14);
+  }
+
+  :is(button, a, summary, [role='button'], input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color']):focus-visible {
+    outline: 2px solid var(--brh-primary);
+    outline-offset: 2px;
+  }
+}
+
+.brh-btn-primary {
+  background-color: var(--brh-primary);
+  color: var(--brh-on-primary);
+  border: 1px solid var(--brh-primary);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.brh-btn-primary:hover {
+  background-color: var(--brh-primary-deep);
+  border-color: var(--brh-primary-deep);
+  transform: translateY(-1px);
+}
+
+.brh-btn-accent {
+  background-color: var(--brh-accent);
+  color: var(--brh-on-accent);
+  border: 1px solid var(--brh-orange-deep);
+  transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.brh-btn-accent:hover {
+  background-color: var(--brh-orange-deep);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
