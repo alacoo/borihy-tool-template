@@ -1,3 +1,16 @@
+/**
+ * Strict SVG markup sanitizer protecting Vue `v-html` viewports and SVG file importers
+ * against XSS injection via `<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<use>`,
+ * `<animate>`, `<set>`, inline `on*` event handlers, and obfuscated `javascript:` / `data:text/html` URIs.
+ *
+ * Uses a two-tier defense:
+ * 1. Iterative entity-decoded pattern stripping (works in both Node/SSR and Browser).
+ * 2. Strict `DOMParser` + `XMLSerializer` tag & attribute allowlist when running in a browser DOM.
+ *
+ * CANONICAL SHARED FILE: copied verbatim into every borihy-tool-* repo.
+ * Edit here in BagitsoTools- only, then run `npm run sync:shared`.
+ */
+
 const ALLOWED_SVG_TAGS = new Set([
   'svg',
   'g',
@@ -49,22 +62,24 @@ const FORBIDDEN_TAG_BLOCK_PATTERNS: RegExp[] = [
   /<object\b[^>]*\/?>/gi,
   /<embed\b[^>]*\/?>/gi,
   /<applet\b[\s\S]*?<\/applet\s*>/gi,
-  /<applet\b[^>]*\/?>/gi,
   /<use\b[\s\S]*?<\/use\s*>/gi,
   /<use\b[^>]*\/?>/gi,
   /<feImage\b[^>]*\/?>/gi,
-  /<animate\b[\s\S]*?<\/animate\s*>/gi,
+  /<animate\b[^>]*>[\s\S]*?<\/animate\s*>/gi,
   /<animate\b[^>]*\/?>/gi,
-  /<animateTransform\b[\s\S]*?<\/animateTransform\s*>/gi,
+  /<animateTransform\b[^>]*>[\s\S]*?<\/animateTransform\s*>/gi,
   /<animateTransform\b[^>]*\/?>/gi,
-  /<animateMotion\b[\s\S]*?<\/animateMotion\s*>/gi,
+  /<animateMotion\b[^>]*>[\s\S]*?<\/animateMotion\s*>/gi,
   /<animateMotion\b[^>]*\/?>/gi,
-  /<set\b[\s\S]*?<\/set\s*>/gi,
+  /<set\b[^>]*>[\s\S]*?<\/set\s*>/gi,
   /<set\b[^>]*\/?>/gi,
   /<meta\b[^>]*\/?>/gi,
   /<link\b[^>]*\/?>/gi,
+  /<img\b[^>]*\/?>/gi,
 ];
 
+// Prefix class includes quotes so attributes glued to a preceding quoted
+// value (e.g. width="10"onload=...) are still stripped.
 const INLINE_EVENT_ATTR_REGEX =
   /([\s/"'])on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi;
 
@@ -91,12 +106,15 @@ function decodeHtmlEntitiesForCheck(val: string): string {
 function isDangerousUriValue(rawAttrValue: string): boolean {
   const normalized = decodeHtmlEntitiesForCheck(rawAttrValue);
   if (!normalized) return false;
+  // Allow safe internal fragment references (e.g. textPath href="#top-arc")
   if (normalized.startsWith('#')) {
     return false;
   }
+  // Allow only strict base64 raster data URIs (PNG/JPEG/WebP/GIF)
   if (normalized.startsWith('data:')) {
     return !SAFE_RASTER_DATA_URI_REGEX.test(normalized);
   }
+  // Reject protocol-relative URLs and any other URI scheme (javascript:, vbscript:, http:, https:, file:, blob:, ftp:, etc.)
   if (normalized.startsWith('//') || normalized.includes(':')) {
     return true;
   }
@@ -149,8 +167,9 @@ function stripForbiddenConstructsIteratively(rawSvg: string): string {
 }
 
 /**
- * Sanitizes SVG markup before rendering with `v-html` or exporting.
- * Fails closed (`''`) in browser DOM mode when XML parsing fails.
+ * Sanitizes raw or generated SVG markup before rendering with `v-html` or parsing.
+ * Fails closed (`''`) in browser DOM mode when XML parsing fails so malformed markup
+ * cannot bypass the strict tag/attribute allowlist.
  */
 export function sanitizeSvgMarkup(rawSvg: string): string {
   if (!rawSvg || typeof rawSvg !== 'string') {
@@ -169,14 +188,16 @@ export function sanitizeSvgMarkup(rawSvg: string): string {
         return '';
       }
 
-      for (const el of Array.from(rootSvg.querySelectorAll('*'))) {
+      const allElements = Array.from(rootSvg.querySelectorAll('*'));
+      for (const el of allElements) {
         const tagName = el.localName || el.tagName.replace(/^.*:/, '');
         if (!ALLOWED_SVG_TAGS.has(tagName) && !ALLOWED_SVG_TAGS.has(tagName.toLowerCase())) {
           el.remove();
           continue;
         }
 
-        for (const attr of Array.from(el.attributes)) {
+        const attrs = Array.from(el.attributes);
+        for (const attr of attrs) {
           const nameLower = attr.name.toLowerCase();
           if (nameLower.startsWith('on')) {
             el.removeAttribute(attr.name);
@@ -205,6 +226,7 @@ export function sanitizeSvgMarkup(rawSvg: string): string {
         }
       }
 
+      // Also sanitize attributes on the root <svg> element itself
       for (const attr of Array.from(rootSvg.attributes)) {
         const nameLower = attr.name.toLowerCase();
         if (nameLower.startsWith('on')) {
@@ -228,5 +250,18 @@ export function sanitizeSvgMarkup(rawSvg: string): string {
     }
   }
 
-  return preCleaned;
+  return /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg\b/i.test(preCleaned)
+    ? preCleaned
+    : '';
+}
+
+/**
+ * Checks whether an SVG string contained potentially unsafe executable constructs.
+ */
+export function containsUnsafeSvgConstructs(rawSvg: string): boolean {
+  if (!rawSvg || typeof rawSvg !== 'string') {
+    return false;
+  }
+  const preCleaned = stripForbiddenConstructsIteratively(rawSvg);
+  return preCleaned !== rawSvg;
 }

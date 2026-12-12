@@ -1,7 +1,12 @@
 import type { Component } from 'vue';
 
+// Canonical definitions. Locale matches src/types/tools.ts; StudioOperationMode
+// matches the wide host union in src/types/studioAccessoryTypes.ts (standalone
+// tools only ever pass 'standalone' | 'embed'). This file is copied verbatim
+// into every borihy-tool-* repo, so it must not import host-only modules;
+// tools-sync.config.json lists it as shared.
 export type Locale = 'ar' | 'en';
-export type StudioOperationMode = 'standalone' | 'embed';
+export type StudioOperationMode = 'standalone' | 'embed' | 'free_hub' | 'product_customizer';
 export type HubCategory = 'print_laser' | 'image_design' | 'quick_utilities';
 
 export interface BaseToolDimensionalMetrics {
@@ -15,9 +20,9 @@ export interface BaseToolDimensionalMetrics {
 export interface BorihyWorkshopArtifactPayload {
   format: 'dxf' | 'svg' | 'pdf';
   fileName: string;
-  mimeType: string;
+  mimeType: 'application/dxf' | 'image/svg+xml' | 'application/pdf';
   content: string;
-  encoding: 'utf-8';
+  encoding: 'utf-8' | 'base64';
   byteLength: number;
 }
 
@@ -25,7 +30,7 @@ export interface BorihyToolsOutputEnvelope<
   TMetrics extends BaseToolDimensionalMetrics = BaseToolDimensionalMetrics,
 > {
   package: 'borihy/tools';
-  version: '2.5.0';
+  version: string;
   tool: string;
   mode: StudioOperationMode;
   dispatchedAt: string;

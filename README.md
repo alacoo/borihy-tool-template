@@ -19,6 +19,10 @@ npm run build    # Build production bundle
 - `src/composables/useBagistoBridge.ts` — Standardized `BorihyToolsOutputEnvelope` builder and Bagisto event/form dispatcher.
 - `src/utils/svgSanitizer.ts` — Shared fail-closed SVG sanitizer helper.
 
+## Shared Files (Canonical in the Host)
+
+`src/types/studio.ts`, `src/composables/useBagistoBridge.ts`, and `src/utils/svgSanitizer.ts` are canonical in the `BagitsoTools-` host repo and copied verbatim into every tool repo. Do not edit them independently here — edit them in the host, then run `npm run sync:shared` in the host (with `BORIHY_TOOL_TEMPLATE_DIR` pointing at this repo). The host sync fails the build if a tool repo's copies drift from the canonical files.
+
 ## Creating Your Tool
 
 1. Rename `src/tools/my-tool/` to `src/tools/<tool-slug>/` and update `src/App.vue` to point to your new manifest.

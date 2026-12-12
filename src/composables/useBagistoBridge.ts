@@ -6,9 +6,10 @@ import type {
   Locale,
   StudioOperationMode,
 } from '../types/studio';
-
+// Self-contained download helpers (identical logic to cadAndDomPrimitives in
+// the host). This file is copied verbatim into every borihy-tool-* repo, so it
+// must not import from host-only modules. See tools-sync.config.json.
 function downloadBlob(blob: Blob, filename: string): void {
-  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -35,8 +36,11 @@ export interface BagistoFlashPayload {
 }
 
 export interface BagistoEmitter {
-  emit: (event: string, payload: unknown) => void;
-  on?: (event: string, handler: (payload: unknown) => void) => void;
+  emit: (event: 'add-flash' | string, payload: unknown) => void;
+  on?: (
+    event: 'add-flash' | string,
+    handler: (payload: unknown) => void
+  ) => void;
 }
 
 function cloneStateSnapshot(rawState: Record<string, unknown>): Record<string, unknown> {
@@ -78,8 +82,9 @@ export function buildToolsOutputEnvelope<
 }
 
 /**
- * Provides Bagisto 2.5 `$emitter` notifications, hidden form input sync,
- * and `borihy_tools:output-ready` event dispatching.
+ * Vue 3 composable providing integration with Bagisto 2.x's global `$emitter`
+ * flash notification bus, hidden form input sync, `borihy_tools:output-ready` dispatch,
+ * and memory-safe Blob/ObjectURL lifecycle management.
  */
 export function useBagistoBridge() {
   const instance = getCurrentInstance();
@@ -94,9 +99,15 @@ export function useBagistoBridge() {
             ?.config?.globalProperties ?? undefined)
         : undefined;
 
-    return (globalProps?.$emitter ?? windowAppProps?.$emitter) as BagistoEmitter | undefined;
+    return (globalProps?.$emitter ?? windowAppProps?.$emitter) as
+      | BagistoEmitter
+      | undefined;
   }
 
+  /**
+   * Emits a native Bagisto 2.x storefront flash notification if `$emitter` is mounted
+   * on `app.config.globalProperties.$emitter` or on Bagisto's global `window.app`.
+   */
   function notifyBagisto(type: BagistoFlashType, message: string): void {
     const emitter = resolveEmitter();
     if (emitter && typeof emitter.emit === 'function') {
@@ -104,6 +115,9 @@ export function useBagistoBridge() {
     }
   }
 
+  /**
+   * Synchronizes hidden Bagisto product customizer form inputs with the serialized envelope.
+   */
   function syncHiddenFormInputs(
     envelope: BorihyToolsOutputEnvelope,
     inputName = 'borihy_tools_manifest',
@@ -112,22 +126,25 @@ export function useBagistoBridge() {
     if (typeof document === 'undefined') return 0;
     const queryRoot: ParentNode = scopeRoot ?? document;
     const serialized = JSON.stringify(envelope);
-    const selectors = [
+    const toolSelectors = [
       `input[data-borihy-tools-input="${envelope.tool}"]`,
+      ...(envelope.tool === 'borihy-vector' ? ['input[data-borihy-tools-input="vector"]'] : []),
       'input[data-borihy-tools-input="all"]',
       `input[name="${inputName}"]`,
     ];
-
-    const inputs = queryRoot.querySelectorAll<HTMLInputElement>(selectors.join(', '));
+    const inputs = queryRoot.querySelectorAll<HTMLInputElement>(toolSelectors.join(', '));
     inputs.forEach((inputEl) => {
       inputEl.value = serialized;
       inputEl.dispatchEvent(new Event('input', { bubbles: true }));
       inputEl.dispatchEvent(new Event('change', { bubbles: true }));
     });
-
     return inputs.length;
   }
 
+  /**
+   * Dispatches `borihy_tools:output-ready` across `window`, Bagisto's `$emitter`,
+   * and any bound hidden form inputs, then emits a localized flash toast.
+   */
   function dispatchOutputEnvelope<
     TState extends Record<string, unknown>,
     TMetrics extends BaseToolDimensionalMetrics,
@@ -140,7 +157,6 @@ export function useBagistoBridge() {
     }
   ): BorihyToolsOutputEnvelope<TMetrics> {
     syncHiddenFormInputs(envelope, options?.inputName, options?.scopeRoot);
-
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('borihy_tools:output-ready', {
@@ -148,31 +164,36 @@ export function useBagistoBridge() {
         })
       );
     }
-
     const emitter = resolveEmitter();
     if (emitter && typeof emitter.emit === 'function') {
       emitter.emit('borihy_tools:output-ready', envelope);
     }
-
     notifyBagisto(
       'success',
       locale === 'ar'
         ? `تم تجهيز ملف الإنتاج (${envelope.workshopArtifact.fileName})`
         : `Workshop artifact ready (${envelope.workshopArtifact.fileName})`
     );
-
     return envelope;
   }
 
+  /**
+   * Triggers a memory-safe Blob download and notifies Bagisto's flash bus.
+   */
   function downloadBlobWithCleanup(
     blob: Blob,
     filename: string,
     flashMessage?: string
   ): void {
     downloadBlob(blob, filename);
-    if (flashMessage) notifyBagisto('success', flashMessage);
+    if (flashMessage) {
+      notifyBagisto('success', flashMessage);
+    }
   }
 
+  /**
+   * Convenience wrapper to download string content as a typed Blob with automatic cleanup.
+   */
   function downloadTextWithCleanup(
     content: string,
     filename: string,
@@ -180,7 +201,9 @@ export function useBagistoBridge() {
     flashMessage?: string
   ): void {
     downloadTextFile(content, filename, mimeType);
-    if (flashMessage) notifyBagisto('success', flashMessage);
+    if (flashMessage) {
+      notifyBagisto('success', flashMessage);
+    }
   }
 
   return {
