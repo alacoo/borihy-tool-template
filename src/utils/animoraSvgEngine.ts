@@ -85,6 +85,7 @@ export const BORIHY_INTRO_SESSION_KEY = 'borihy_brand_intro_seen_v1';
 export const BORIHY_INTRO_READY_KEY = 'borihyBrandIntroReady';
 export const PLANET_ELEMENT_ID = '13b4e2c0-7f01-4574-a436-e5ba9679d96f';
 export const REDUCED_MOTION_EMBLEM_TIME_SEC = 3.92;
+export const TOOL_REDUCED_MOTION_EMBLEM_TIME_SEC = 1.68;
 
 const PLANET_CUTOUT_IDS = new Set<string>([
   '71559f6d-b544-4044-b110-1f5624e730b3',
@@ -385,6 +386,5 @@ export function shouldPlayBrandIntro(options: {
   mode: StudioOperationMode;
   storage?: Storage | null;
 }): boolean {
-  if (options.mode !== 'standalone') return false;
-  return !hasSeenBrandIntro(options.storage);
+  return options.mode === 'standalone';
 }
