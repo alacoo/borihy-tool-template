@@ -1,0 +1,46 @@
+name: Verify Tool and notify Bagisto Tools
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Replace `my-tool` with your tool id from `tools-sync.config.json` (must match `<id>-updated` in integrate-tool.yml).
+  TOOL_ID: my-tool
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+  notify:
+    needs: verify
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request' &&
+      github.event.repository.name != 'borihy-tool-template'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request integration of the verified commit
+        env:
+          GH_TOKEN: ${{ secrets.TOOLS_DISPATCH_TOKEN }}
+        run: |
+          /usr/bin/gh api repos/alacoo/BagitsoTools-/dispatches \
+            -f "event_type=${TOOL_ID}-updated" \
+            -f "client_payload[tool]=${TOOL_ID}" \
+            -f "client_payload[sha]=$GITHUB_SHA"

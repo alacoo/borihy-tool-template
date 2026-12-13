@@ -3,18 +3,24 @@
 @layer base {
   :root,
   .borihy-storefront {
-    --brh-primary: #00687a;
-    --brh-teal: #00687a;
-    --brh-teal-dark: #004d5a;
+    --brh-primary: #33678f;
+    --brh-primary-accent: #33728f;
+    --brh-emblem: #3666a1;
+    --brh-teal: #33678f;
+    --brh-teal-dark: #19384d;
     --brh-on-primary: #ffffff;
-    --brh-primary-container: #a7f3ec;
-    --brh-on-primary-container: #00201d;
-    --brh-primary-deep: #00201d;
-    --brh-dark: #092c2b;
-    --brh-deep: #0d4645;
-    --brh-primary-surface: #eef7f8;
+    --brh-primary-container: #edf5f9;
+    --brh-on-primary-container: #19384d;
+    --brh-primary-deep: #19384d;
+    --brh-dark: #112536;
+    --brh-deep: #19384d;
+    --brh-primary-surface: #edf5f9;
+    --brh-surface-frost: #f5f9fb;
+    --brh-outline-oceanic: #d4e3ec;
+    --brh-outline-strong: #b7d2e2;
+    --brh-muted-steel: #446378;
     --brh-accent: #e8913a;
-    --brh-orange-deep: #f06a24;
+    --brh-orange-deep: #d67c22;
     --brh-on-accent: #161d1d;
     --brh-surface: #f5fafb;
     --brh-white: #ffffff;
@@ -24,9 +30,9 @@
     --brh-line: #bec9c7;
     --brh-radius: 12px;
     --brh-button-radius: 28px;
-    --font-display: 'Cairo', 'Rubik', sans-serif;
-    --font-body: 'Cairo', 'Rubik', sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+    --font-display: 'Cairo', Arial, sans-serif;
+    --font-body: 'Cairo', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cairo', monospace;
   }
 
   body {
@@ -72,7 +78,7 @@
     outline: 2px solid var(--brh-primary);
     outline-offset: 1px;
     border-color: var(--brh-primary);
-    box-shadow: 0 0 0 3px rgba(0, 104, 122, 0.14);
+    box-shadow: 0 0 0 3px rgba(51, 103, 143, 0.16);
   }
 
   :is(button, a, summary, [role='button'], input[type='checkbox'], input[type='radio'], input[type='range'], input[type='color']):focus-visible {
@@ -103,6 +109,6 @@
 
 .brh-btn-accent:hover {
   background-color: var(--brh-orange-deep);
-  color: #ffffff;
+  color: var(--brh-on-accent);
   transform: translateY(-1px);
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: './',
   plugins: [
     vue({
       template: {
@@ -16,7 +17,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, '.'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   optimizeDeps: {
@@ -26,5 +27,7 @@ export default defineConfig({
     port: 3000,
     host: '0.0.0.0',
     allowedHosts: true as const,
+    hmr: process.env.DISABLE_HMR !== 'true',
+    watch: process.env.DISABLE_HMR === 'true' ? null : {},
   },
 });
