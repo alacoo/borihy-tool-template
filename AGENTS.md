@@ -1,7 +1,7 @@
 # Borihy Single-Tool Repo Rules
 
 ## 1. Canonical Shared Files (Do Not Edit Here)
-- `src/types/studio.ts`, `src/composables/useBagistoBridge.ts`, and `src/utils/svgSanitizer.ts` (plus any `extraSharedFiles` configured in `BagitsoTools-/tools-sync.config.json`, such as `UnifiedStudioHeaderBar.vue`, `UnifiedStudioHelpModal.vue`, `useAccessibleModal.ts`, `cadAndDomPrimitives.ts`, `BorihyBrandLoader.vue`, `animoraSvgEngine.ts`, and `borihyBrandIntro.json`) are canonical in `bagisto_tools` (`BagitsoTools-`).
+- `src/types/studio.ts`, `src/composables/useBagistoBridge.ts`, and `src/utils/svgSanitizer.ts` (plus `templateSharedFiles` and any `extraSharedFiles` configured in `BagitsoTools-/tools-sync.config.json`, such as `AnimoraSvgStage.vue`, `BorihyBrandLoader.vue`, `animoraSvgEngine.ts`, `borihyToolLaunchIntro.json`, `borihyBrandIntro.json`, `UnifiedStudioHeaderBar.vue`, `UnifiedStudioHelpModal.vue`, `useAccessibleModal.ts`, and `cadAndDomPrimitives.ts`) are canonical in `bagisto_tools` (`BagitsoTools-`).
 - Never edit those shared files inside a standalone tool repo; `assertNoSharedDrift` fails host CI on any mismatch. Edit them in `bagisto_tools`, run `npm run sync:shared`, and commit the synced files here.
 
 ## 2. No Phantom Dependencies
