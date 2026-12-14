@@ -2,17 +2,18 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Locale } from '../types/studio';
 import {
-  evaluateAnimoraFrame,
-  PLANET_ELEMENT_ID,
-  REDUCED_MOTION_EMBLEM_TIME_SEC,
+  resolveReducedMotionEmblemTime,
   type AnimoraProject,
-  type EvaluatedAnimoraNode,
 } from '../utils/animoraSvgEngine';
+import AnimoraSvgStage from './AnimoraSvgStage.vue';
+
+type BrandLoaderAnimation = 'tool' | 'site';
 
 const props = withDefaults(
   defineProps<{
     open: boolean;
     variant?: 'fullscreen' | 'contained';
+    animation?: BrandLoaderAnimation;
     locale?: Locale;
     label?: string;
     sublabel?: string;
@@ -22,6 +23,7 @@ const props = withDefaults(
   }>(),
   {
     variant: 'fullscreen',
+    animation: 'tool',
     locale: 'ar',
     label: '',
     sublabel: '',
@@ -31,20 +33,25 @@ const props = withDefaults(
   }
 );
 
-let cachedProjectPromise: Promise<AnimoraProject> | null = null;
+const cachedProjects: Partial<Record<BrandLoaderAnimation, Promise<AnimoraProject>>> = {};
 
-function loadBrandIntroProject(): Promise<AnimoraProject> {
-  if (!cachedProjectPromise) {
-    cachedProjectPromise = import('../assets/borihyBrandIntro.json').then(
+function loadBrandAnimationProject(kind: BrandLoaderAnimation): Promise<AnimoraProject> {
+  if (!cachedProjects[kind]) {
+    const loader =
+      kind === 'site'
+        ? () => import('../assets/borihyBrandIntro.json')
+        : () => import('../assets/borihyToolLaunchIntro.json');
+    cachedProjects[kind] = loader().then(
       (mod) => (mod.default ?? mod) as unknown as AnimoraProject
     );
   }
-  return cachedProjectPromise;
+  return cachedProjects[kind]!;
 }
 
 const EXIT_FADE_MS = 300;
 const MAX_FRAME_DELTA_MS = 64;
-const planetMaskId = `brh-loader-planet-mask-${Math.random().toString(36).slice(2, 8)}`;
+const OVERLAY_BG =
+  'radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.92) 0%, rgba(245, 250, 251, 0.84) 55%, rgba(237, 245, 249, 0.78) 100%)';
 
 const project = ref<AnimoraProject | null>(null);
 const isVisible = ref(false);
@@ -64,21 +71,12 @@ const clampedProgress = computed<number | null>(() => {
   return Math.max(0, Math.min(100, Math.round(props.progress)));
 });
 
-const evaluatedNodes = computed<EvaluatedAnimoraNode[]>(() =>
-  project.value ? evaluateAnimoraFrame(project.value, currentTimeSec.value) : []
-);
-const planetCutouts = computed<EvaluatedAnimoraNode[]>(() =>
-  evaluatedNodes.value.filter((node) => node.isPlanetCutout && node.opacity > 0.001)
-);
-const renderNodes = computed<EvaluatedAnimoraNode[]>(() =>
-  evaluatedNodes.value.filter((node) => !node.isPlanetCutout && node.opacity > 0.001)
-);
-
 let rafId: number | null = null;
 let delayTimer: number | null = null;
 let exitTimer: number | null = null;
 let previousOverflow: string | null = null;
 let lastTickMs: number | null = null;
+let activeLoadToken = 0;
 
 function lockBodyScroll(): void {
   if (props.variant !== 'fullscreen' || typeof document === 'undefined' || previousOverflow !== null) {
@@ -148,7 +146,7 @@ function startAnimation(): void {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (prefersReducedMotion) {
-    currentTimeSec.value = REDUCED_MOTION_EMBLEM_TIME_SEC;
+    currentTimeSec.value = resolveReducedMotionEmblemTime(props.animation);
     return;
   }
   stopPlayback();
@@ -166,13 +164,19 @@ function revealLoader(): void {
   isExiting.value = false;
   lockBodyScroll();
 
-  void loadBrandIntroProject().then((loaded) => {
+  if (typeof window === 'undefined') return;
+
+  const token = ++activeLoadToken;
+  const requestedAnimation = props.animation;
+  void loadBrandAnimationProject(requestedAnimation).then((loaded) => {
+    if (token !== activeLoadToken || !props.open || !isVisible.value || isExiting.value) return;
     project.value = loaded;
-    if (props.open && isVisible.value && !isExiting.value) startAnimation();
+    startAnimation();
   });
 }
 
 function hideLoader(): void {
+  activeLoadToken += 1;
   if (delayTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(delayTimer);
     delayTimer = null;
@@ -204,9 +208,9 @@ watch(
         delayTimer = null;
       }
       const waitMs = Math.max(0, props.delayMs ?? 150);
-      if (waitMs === 0 || typeof window === 'undefined') {
+      if (waitMs === 0) {
         revealLoader();
-      } else {
+      } else if (typeof window !== 'undefined') {
         delayTimer = window.setTimeout(() => {
           delayTimer = null;
           revealLoader();
@@ -219,7 +223,17 @@ watch(
   { immediate: true }
 );
 
+watch(
+  () => props.animation,
+  (nextAnimation, prevAnimation) => {
+    if (nextAnimation !== prevAnimation && props.open && isVisible.value && !isExiting.value) {
+      revealLoader();
+    }
+  }
+);
+
 onBeforeUnmount(() => {
+  activeLoadToken += 1;
   clearTimers();
   restoreBodyScroll();
 });
@@ -228,8 +242,14 @@ onBeforeUnmount(() => {
 <template>
   <div
     v-if="isVisible"
-    class="brh-brand-loader"
-    :class="{ 'is-contained': variant === 'contained', 'is-exiting': isExiting }"
+    class="brh-brand-loader inset-0 grid place-items-center p-6 transition-all duration-300 ease-out"
+    :class="[
+      variant === 'contained' ? 'is-contained absolute z-30' : 'fixed z-50',
+      isExiting
+        ? 'is-exiting opacity-0 pointer-events-none backdrop-blur-none'
+        : 'opacity-100 backdrop-blur-md backdrop-saturate-[135%]',
+    ]"
+    :style="{ background: OVERLAY_BG }"
     role="status"
     aria-live="polite"
     aria-busy="true"
@@ -237,153 +257,70 @@ onBeforeUnmount(() => {
     :aria-label="resolvedLabel"
     data-testid="borihy-brand-loader"
   >
-    <div class="brh-brand-loader-card">
-      <div class="brh-brand-loader-stage">
-        <svg
+    <div class="brh-brand-loader-card flex flex-col items-center gap-3.5 max-w-[min(360px,100%)] text-center">
+      <div
+        class="brh-brand-loader-stage grid place-items-center will-change-[transform,opacity] transition-[transform,opacity] duration-300 ease-out"
+        :class="[
+          variant === 'contained'
+            ? 'w-[clamp(140px,28vmin,220px)] h-[clamp(140px,28vmin,220px)]'
+            : 'w-[clamp(180px,34vmin,280px)] h-[clamp(180px,34vmin,280px)]',
+          isExiting ? 'scale-[1.03] opacity-0' : '',
+        ]"
+      >
+        <AnimoraSvgStage
           v-if="project"
-          class="brh-brand-loader-svg"
-          :viewBox="`0 0 ${project.width} ${project.height}`"
+          :project="project"
+          :time-sec="currentTimeSec"
+          svg-class="brh-brand-loader-svg w-full h-full block overflow-visible drop-shadow-[0_12px_28px_rgba(51,103,143,0.14)]"
+        />
+
+        <svg
+          v-else
+          viewBox="0 0 64 64"
+          class="brh-brand-loader-fallback w-[72px] h-[72px] animate-pulse motion-reduce:animate-none"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
-          <defs>
-            <mask :id="planetMaskId" maskUnits="userSpaceOnUse" x="0" y="0" :width="project.width" :height="project.height">
-              <rect x="0" y="0" :width="project.width" :height="project.height" fill="#ffffff" />
-              <path
-                v-for="cutout in planetCutouts"
-                :key="`mask-${cutout.id}`"
-                :d="cutout.d"
-                fill="none"
-                stroke="#000000"
-                :stroke-width="cutout.strokeWidth"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                :stroke-dasharray="cutout.dashArray"
-                :stroke-dashoffset="cutout.dashOffset"
-                :opacity="cutout.opacity"
-                :transform="cutout.transform || undefined"
-              />
-            </mask>
-          </defs>
-
-          <template v-for="node in renderNodes" :key="node.id">
-            <rect
-              v-if="node.type === 'rect'"
-              :x="-node.width / 2"
-              :y="-node.height / 2"
-              :width="node.width"
-              :height="node.height"
-              :rx="node.rx"
-              :ry="node.rx"
-              :fill="node.fill"
-              :fill-opacity="node.fillOpacity"
-              :stroke="node.strokeWidth > 0 ? node.stroke : 'none'"
-              :stroke-width="node.strokeWidth > 0 ? node.strokeWidth : undefined"
-              :opacity="node.opacity"
-              :transform="node.transform || undefined"
-            />
-            <g v-else-if="node.type === 'ellipse'" :mask="node.id === PLANET_ELEMENT_ID ? `url(#${planetMaskId})` : undefined">
-              <ellipse
-                cx="0"
-                cy="0"
-                :rx="node.width / 2"
-                :ry="node.height / 2"
-                :fill="node.fill"
-                :fill-opacity="node.fillOpacity"
-                :opacity="node.opacity"
-                :transform="node.transform || undefined"
-              />
-            </g>
-            <path
-              v-else-if="node.type === 'path'"
-              :d="node.d"
-              :fill="node.fill"
-              :fill-opacity="node.fillOpacity"
-              :stroke="node.strokeWidth > 0 ? node.stroke : 'none'"
-              :stroke-width="node.strokeWidth > 0 ? node.strokeWidth : undefined"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              :stroke-dasharray="node.dashArray"
-              :stroke-dashoffset="node.dashOffset"
-              :opacity="node.opacity"
-              :transform="node.transform || undefined"
-            />
-            <g v-else-if="node.type === 'group'" :opacity="node.opacity" :transform="node.transform || undefined">
-              <path
-                v-for="child in node.children"
-                :key="child.id"
-                :d="child.d"
-                :fill="child.fill"
-                :fill-opacity="child.fillOpacity"
-                :stroke="child.strokeWidth > 0 ? child.stroke : 'none'"
-                :stroke-width="child.strokeWidth > 0 ? child.strokeWidth : undefined"
-                :opacity="child.opacity"
-                :transform="child.transform || undefined"
-              />
-            </g>
-          </template>
+          <circle cx="32" cy="32" r="27" fill="#edf5f9" stroke="#33678f" stroke-width="2.5" />
+          <circle
+            cx="32"
+            cy="32"
+            r="27"
+            fill="none"
+            stroke="#e8913a"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-dasharray="42 128"
+          />
+          <rect x="25" y="25" width="14" height="14" rx="2" fill="#19384d" />
         </svg>
-
-        <img v-else src="/logo.svg" alt="" aria-hidden="true" class="brh-brand-loader-fallback" />
       </div>
 
-      <div class="brh-brand-loader-meta">
-        <p class="brh-brand-loader-label">{{ resolvedLabel }}</p>
-        <p v-if="sublabel" class="brh-brand-loader-sublabel">{{ sublabel }}</p>
-        <div v-if="clampedProgress !== null" class="brh-brand-loader-progress-wrap">
-          <div class="brh-brand-loader-progress-track">
-            <div class="brh-brand-loader-progress-fill" :style="{ width: `${clampedProgress}%` }" />
+      <div class="brh-brand-loader-meta flex flex-col items-center gap-1.5 w-full">
+        <p class="brh-brand-loader-label m-0 text-[0.9375rem] font-bold text-[#19384d] leading-normal">
+          {{ resolvedLabel }}
+        </p>
+        <p
+          v-if="sublabel"
+          class="brh-brand-loader-sublabel m-0 text-[0.8125rem] font-medium text-[#446378] leading-normal"
+        >
+          {{ sublabel }}
+        </p>
+        <div
+          v-if="clampedProgress !== null"
+          class="brh-brand-loader-progress-wrap flex items-center gap-2 w-[220px] max-w-full mt-1"
+        >
+          <div class="brh-brand-loader-progress-track flex-1 h-1.5 rounded-full bg-[#d4e3ec] overflow-hidden">
+            <div
+              class="brh-brand-loader-progress-fill h-full rounded-full bg-[#33678f] transition-[width] duration-200 ease-out"
+              :style="{ width: `${clampedProgress}%` }"
+            />
           </div>
-          <span class="brh-brand-loader-progress-pct">{{ clampedProgress }}%</span>
+          <span class="brh-brand-loader-progress-pct font-mono tabular-nums text-xs font-semibold text-[#33678f] min-w-[3ch]">
+            {{ clampedProgress }}%
+          </span>
         </div>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.brh-brand-loader {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.92) 0%, rgba(245, 250, 251, 0.84) 55%, rgba(237, 245, 249, 0.78) 100%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
-  backdrop-filter: blur(16px) saturate(135%);
-  opacity: 1;
-  transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 0.3s cubic-bezier(0.16, 1, 0.3, 1), -webkit-backdrop-filter 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.brh-brand-loader.is-contained { position: absolute; z-index: 30; }
-.brh-brand-loader.is-exiting {
-  opacity: 0;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(0px) saturate(100%);
-  backdrop-filter: blur(0px) saturate(100%);
-}
-.brh-brand-loader-card { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: min(360px, 100%); text-align: center; }
-.brh-brand-loader-stage {
-  width: clamp(180px, 34vmin, 280px);
-  height: clamp(180px, 34vmin, 280px);
-  display: grid;
-  place-items: center;
-  will-change: transform, opacity;
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.brh-brand-loader.is-contained .brh-brand-loader-stage { width: clamp(140px, 28vmin, 220px); height: clamp(140px, 28vmin, 220px); }
-.brh-brand-loader.is-exiting .brh-brand-loader-stage { transform: scale(1.03); opacity: 0; }
-.brh-brand-loader-svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 12px 28px rgba(51, 103, 143, 0.14)); }
-.brh-brand-loader-fallback { width: 72px; height: 72px; border-radius: 9999px; animation: brh-loader-pulse 1.4s ease-in-out infinite; }
-@keyframes brh-loader-pulse {
-  0%, 100% { opacity: 0.72; transform: scale(0.96); }
-  50% { opacity: 1; transform: scale(1.04); }
-}
-.brh-brand-loader-meta { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-.brh-brand-loader-label { margin: 0; font-size: 0.9375rem; font-weight: 700; color: #19384d; line-height: 1.5; }
-.brh-brand-loader-sublabel { margin: 0; font-size: 0.8125rem; font-weight: 500; color: #446378; line-height: 1.5; }
-.brh-brand-loader-progress-wrap { display: flex; align-items: center; gap: 8px; width: 220px; max-width: 100%; margin-top: 4px; }
-.brh-brand-loader-progress-track { flex: 1; height: 6px; border-radius: 9999px; background-color: #d4e3ec; overflow: hidden; }
-.brh-brand-loader-progress-fill { height: 100%; border-radius: 9999px; background-color: #33678f; transition: width 0.2s ease; }
-.brh-brand-loader-progress-pct { font-family: 'JetBrains Mono', 'Cairo', monospace; font-variant-numeric: tabular-nums; font-size: 0.75rem; font-weight: 600; color: #33678f; min-width: 3ch; }
-</style>

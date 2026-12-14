@@ -87,6 +87,10 @@ export const PLANET_ELEMENT_ID = '13b4e2c0-7f01-4574-a436-e5ba9679d96f';
 export const REDUCED_MOTION_EMBLEM_TIME_SEC = 3.92;
 export const TOOL_REDUCED_MOTION_EMBLEM_TIME_SEC = 1.68;
 
+export function resolveReducedMotionEmblemTime(variant: 'tool' | 'site'): number {
+  return variant === 'site' ? REDUCED_MOTION_EMBLEM_TIME_SEC : TOOL_REDUCED_MOTION_EMBLEM_TIME_SEC;
+}
+
 const PLANET_CUTOUT_IDS = new Set<string>([
   '71559f6d-b544-4044-b110-1f5624e730b3',
   '8c7e9a75-8ae0-478e-9dd7-ce653868a0fe',
@@ -386,5 +390,6 @@ export function shouldPlayBrandIntro(options: {
   mode: StudioOperationMode;
   storage?: Storage | null;
 }): boolean {
-  return options.mode === 'standalone';
+  if (options.mode !== 'standalone') return false;
+  return !hasSeenBrandIntro(options.storage);
 }
